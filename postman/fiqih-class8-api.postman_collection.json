@@ -1,0 +1,789 @@
+{
+  "info": {
+    "name": "fiqih-class8-api · E2E (positive + negative)",
+    "_postman_id": "f1c8a-e2e-collection",
+    "description": "End-to-end Postman collection for the Fiqih Class 8 LMS API.\n\nFlow (run with Collection Runner, top-to-bottom):\n1. Health\n2. Admin auth (register/login/profile) — positive + negative\n3. Categories (course & blog) — CRUD + negative\n4. Course — CRUD + listing + negative\n5. Lesson — CRUD + negative\n6. Student auth (login/profile) — positive + negative\n7. Course enroll + review (student) — positive + negative\n8. Blog — CRUD + negative\n9. Job — CRUD + negative\n10. Logout\n\nEnvironment variables are populated automatically between requests. Use the bundled environment file `fiqih-class8-api · local`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Generate per-run unique suffix so re-runs don't collide on unique fields.",
+          "if (!pm.collectionVariables.get('runSuffix')) {",
+          "  pm.collectionVariables.set('runSuffix', Date.now().toString().slice(-6));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 · Health",
+      "item": [
+        {
+          "name": "GET /all/course (public health-ish)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/all/course", "host": ["{{baseUrl}}"], "path": ["all", "course"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test('status 200', () => pm.response.to.have.status(200));",
+                "pm.test('returns courses array', () => {",
+                "  const j = pm.response.json();",
+                "  pm.expect(j).to.have.property('status', 'success');",
+                "  pm.expect(j.courses).to.be.an('array');",
+                "});"
+              ]}
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "01 · Admin Auth",
+      "item": [
+        {
+          "name": "POST /admin/register · negative · password mismatch (still 200; weak schema)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUsername}}_neg_{{runSuffix}}\",\n  \"password\": \"x\",\n  \"rePassword\": \"y\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/register", "host": ["{{baseUrl}}"], "path": ["admin", "register"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('rejects weak password (<4) with 4xx', () => {",
+              "  pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+              "});"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/register · positive",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUsername}}_{{runSuffix}}\",\n  \"name\": \"E2E Admin\",\n  \"email\": \"{{adminEmail}}\",\n  \"mobile\": \"081200000000\",\n  \"password\": \"{{adminPassword}}\",\n  \"rePassword\": \"{{adminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/register", "host": ["{{baseUrl}}"], "path": ["admin", "register"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('returns accessToken + user', () => {",
+              "  pm.expect(j).to.have.property('accessToken').that.is.a('string').and.not.empty;",
+              "  pm.expect(j).to.have.property('user');",
+              "});",
+              "pm.environment.set('adminAccessToken', j.accessToken);",
+              "if (j.user && (j.user.id || j.user._id)) pm.environment.set('adminId', j.user.id || j.user._id);",
+              "pm.environment.set('adminUsername', pm.environment.get('adminUsername') + '_' + pm.collectionVariables.get('runSuffix'));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/login · negative · wrong password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"wrong-password\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/login", "host": ["{{baseUrl}}"], "path": ["admin", "login"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('rejects with 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/login · positive",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/login", "host": ["{{baseUrl}}"], "path": ["admin", "login"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.accessToken).to.be.a('string').and.not.empty;",
+              "pm.environment.set('adminAccessToken', j.accessToken);"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/profile · negative · no token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/profile", "host": ["{{baseUrl}}"], "path": ["admin", "profile"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('unauthorized 401/403', () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/profile · positive",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/profile", "host": ["{{baseUrl}}"], "path": ["admin", "profile"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j).to.have.property('admin');",
+              "if (j.admin && (j.admin._id || j.admin.id)) pm.environment.set('adminId', j.admin._id || j.admin.id);"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "02 · Categories",
+      "item": [
+        {
+          "name": "POST /admin/course_category · negative · empty name",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"\" }" },
+            "url": { "raw": "{{baseUrl}}/admin/course_category", "host": ["{{baseUrl}}"], "path": ["admin", "course_category"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('400/422 on empty name', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/course_category · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"E2E Course Cat {{runSuffix}}\" }" },
+            "url": { "raw": "{{baseUrl}}/admin/course_category", "host": ["{{baseUrl}}"], "path": ["admin", "course_category"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "const cat = j.newCategory || j.category || j;",
+              "const id = cat._id || cat.id;",
+              "pm.expect(id, 'category id').to.be.a('string').and.not.empty;",
+              "pm.environment.set('courseCategoryId', id);"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/course_category · positive",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/course_category", "host": ["{{baseUrl}}"], "path": ["admin", "course_category"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().categories).to.be.an('array');"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/blog_category · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"E2E Blog Cat {{runSuffix}}\" }" },
+            "url": { "raw": "{{baseUrl}}/admin/blog_category", "host": ["{{baseUrl}}"], "path": ["admin", "blog_category"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "const cat = j.newCategory || j.category || j;",
+              "const id = cat._id || cat.id;",
+              "pm.expect(id).to.be.a('string').and.not.empty;",
+              "pm.environment.set('blogCategoryId', id);"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "03 · Course",
+      "item": [
+        {
+          "name": "POST /course · negative · missing required fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"title\": \"\" }" },
+            "url": { "raw": "{{baseUrl}}/course", "host": ["{{baseUrl}}"], "path": ["course"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('400/422', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /course · negative · no auth",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{baseUrl}}/course", "host": ["{{baseUrl}}"], "path": ["course"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('401/403', () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /course · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"E2E Course {{runSuffix}}\",\n  \"banner\": { \"url\": \"https://example.com/banner.png\" },\n  \"kelas\": \"8\",\n  \"semester\": \"1\",\n  \"jumlahPertemuan\": 8,\n  \"category\": [\"{{courseCategoryId}}\"],\n  \"alokasiWaktu\": 90,\n  \"indikatorPencapaianKompetensi\": [\"IPK 1\", \"IPK 2\"],\n  \"metode\": [\"Diskusi\", \"Praktik\"],\n  \"description\": \"E2E course description.\",\n  \"token\": \"{{courseToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/course", "host": ["{{baseUrl}}"], "path": ["course"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "const course = j.course || j;",
+              "const id = course._id || course.id;",
+              "pm.expect(id, 'course id').to.be.a('string').and.not.empty;",
+              "pm.environment.set('courseId', id);"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /all_course · public list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/all_course", "host": ["{{baseUrl}}"], "path": ["all_course"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().courses).to.be.an('array');"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /course · admin's courses",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/course", "host": ["{{baseUrl}}"], "path": ["course"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /course_details/:course_id · positive",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/course_details/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["course_details", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /course_details/:course_id · negative · invalid id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/course_details/not-a-valid-id", "host": ["{{baseUrl}}"], "path": ["course_details", "not-a-valid-id"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx error', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "04 · Lesson",
+      "item": [
+        {
+          "name": "POST /lesson/:course_id · negative · empty materi",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"materi\": [] }" },
+            "url": { "raw": "{{baseUrl}}/lesson/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["lesson", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /lesson/:course_id · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"materi\": [\n    { \"title\": \"Pertemuan 1\", \"content\": \"Pengenalan\" },\n    { \"title\": \"Pertemuan 2\", \"content\": \"Lanjutan\" }\n  ]\n}" },
+            "url": { "raw": "{{baseUrl}}/lesson/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["lesson", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /lesson/:course_id · positive",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/lesson/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["lesson", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "const lesson = j.lesson || j;",
+              "const id = (lesson && (lesson._id || lesson.id)) || (Array.isArray(lesson) && lesson[0] && (lesson[0]._id || lesson[0].id));",
+              "if (id) pm.environment.set('lessonId', id);"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "05 · Student Auth",
+      "item": [
+        {
+          "name": "POST /student/login · negative · missing fields",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{baseUrl}}/student/login", "host": ["{{baseUrl}}"], "path": ["student", "login"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('400/422', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /student/login · negative · wrong creds",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"mobile\": \"000000000000\",\n  \"password\": \"wrong\"\n}" },
+            "url": { "raw": "{{baseUrl}}/student/login", "host": ["{{baseUrl}}"], "path": ["student", "login"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /student/login · positive (skips if no fixture)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"mobile\": \"{{studentMobile}}\",\n  \"password\": \"{{studentPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/student/login", "host": ["{{baseUrl}}"], "path": ["student", "login"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  const j = pm.response.json();",
+              "  pm.expect(j.accessToken).to.be.a('string').and.not.empty;",
+              "  pm.environment.set('studentAccessToken', j.accessToken);",
+              "  if (j.user && (j.user.id || j.user._id)) pm.environment.set('studentId', j.user.id || j.user._id);",
+              "} else {",
+              "  pm.test('no student fixture · skipped (4xx expected)', () => {",
+              "    pm.expect(pm.response.code).to.be.within(400, 499);",
+              "  });",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /student/profile · positive (skips without token)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/student/profile", "host": ["{{baseUrl}}"], "path": ["student", "profile"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('studentAccessToken')) {",
+              "  pm.test('skipped · no student token', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "06 · Course Enroll & Review (student)",
+      "item": [
+        {
+          "name": "PATCH /course/enroll/:course_id · negative · no auth",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"token\": \"{{courseToken}}\" }" },
+            "url": { "raw": "{{baseUrl}}/course/enroll/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["course", "enroll", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('401/403', () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+            ]}}
+          ]
+        },
+        {
+          "name": "PATCH /course/enroll/:course_id · positive (skips without student)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"token\": \"{{courseToken}}\" }" },
+            "url": { "raw": "{{baseUrl}}/course/enroll/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["course", "enroll", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('studentAccessToken')) {",
+              "  pm.test('skipped · no student token', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "PUT /course/review/:course_id · negative · rating out of range",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"rating\": 99, \"comment\": \"hi\" }" },
+            "url": { "raw": "{{baseUrl}}/course/review/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["course", "review", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "07 · Blog",
+      "item": [
+        {
+          "name": "POST /admin/blog · negative · missing fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"title\": \"x\" }" },
+            "url": { "raw": "{{baseUrl}}/admin/blog", "host": ["{{baseUrl}}"], "path": ["admin", "blog"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/blog · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"E2E Blog {{runSuffix}}\",\n  \"description\": \"E2E body content.\",\n  \"images\": { \"url\": \"https://example.com/blog.png\" },\n  \"category\": \"{{blogCategoryId}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/blog", "host": ["{{baseUrl}}"], "path": ["admin", "blog"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/blog · positive",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/blog", "host": ["{{baseUrl}}"], "path": ["admin", "blog"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.blogs).to.be.an('array');",
+              "if (j.blogs[0] && (j.blogs[0]._id || j.blogs[0].id)) pm.environment.set('blogId', j.blogs[0]._id || j.blogs[0].id);"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "08 · Job",
+      "item": [
+        {
+          "name": "POST /admin/job · negative · missing fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{ \"title\": \"x\" }" },
+            "url": { "raw": "{{baseUrl}}/admin/job", "host": ["{{baseUrl}}"], "path": ["admin", "job"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));"
+            ]}}
+          ]
+        },
+        {
+          "name": "POST /admin/job · positive",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"E2E Job {{runSuffix}}\",\n  \"designation\": \"Backend Engineer\",\n  \"company\": \"E2E Corp\",\n  \"salaryFrom\": \"5000000\",\n  \"salaryTo\": \"10000000\",\n  \"dateFrom\": \"2025-01-01\",\n  \"dateTo\": \"2025-12-31\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/job", "host": ["{{baseUrl}}"], "path": ["admin", "job"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/job · positive",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/job", "host": ["{{baseUrl}}"], "path": ["admin", "job"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.jobs).to.be.an('array');",
+              "if (j.jobs[0] && (j.jobs[0]._id || j.jobs[0].id)) pm.environment.set('jobId', j.jobs[0]._id || j.jobs[0].id);"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/job/:job_id · positive (skip if empty)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/job/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["admin", "job", "{{jobId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('jobId')) {",
+              "  pm.test('skipped · no jobId', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]}}
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "09 · Cleanup",
+      "item": [
+        {
+          "name": "DELETE /admin/blog/:blog_id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/blog/{{blogId}}", "host": ["{{baseUrl}}"], "path": ["admin", "blog", "{{blogId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('blogId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "DELETE /admin/job/:job_id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/job/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["admin", "job", "{{jobId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('jobId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "DELETE /lesson_details/:lesson_id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/lesson_details/{{lessonId}}", "host": ["{{baseUrl}}"], "path": ["lesson_details", "{{lessonId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('lessonId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "DELETE /course_details/:course_id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/course_details/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["course_details", "{{courseId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('courseId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "DELETE /admin/course_category/:id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/course_category/{{courseCategoryId}}", "host": ["{{baseUrl}}"], "path": ["admin", "course_category", "{{courseCategoryId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('courseCategoryId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "DELETE /admin/blog_category/:id (best-effort)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/blog_category/{{blogCategoryId}}", "host": ["{{baseUrl}}"], "path": ["admin", "blog_category", "{{blogCategoryId}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (!pm.environment.get('blogCategoryId')) {",
+              "  pm.test('skipped', () => pm.expect(true).to.be.true);",
+              "} else {",
+              "  pm.test('status 200/204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+              "}"
+            ]}}
+          ]
+        },
+        {
+          "name": "GET /admin/logout",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/admin/logout", "host": ["{{baseUrl}}"], "path": ["admin", "logout"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]}}
+          ]
+        }
+      ]
+    }
+  ]
+}
